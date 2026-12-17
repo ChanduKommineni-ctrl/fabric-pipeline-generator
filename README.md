@@ -1,13 +1,17 @@
 # Fabric Pipeline Generator
 
-A Python browser app that turns user instructions and work tickets into Microsoft Fabric Data Pipeline items. It calls a model deployed in Microsoft Foundry and uses the remote Fabric Core MCP server for discovery and item-definition operations. The Data Factory MCP server has been removed from this setup.
+A Python browser app that turns user instructions and work tickets into Microsoft Fabric DataPipeline items through a staged, human-approved workflow. It calls a model deployed in Microsoft Foundry and uses the remote Fabric Core MCP server for Fabric operations. The Data Factory MCP server has been removed from this setup.
 
 ## Architecture
 
-- **Streamlit** provides the browser chat interface.
-- **Microsoft Agent Framework for Python** connects to the deployed Foundry model.
-- **Fabric Core MCP** provides workspace/item discovery and generic item creation and definition-update tools.
+- **Streamlit** provides the browser request form and final approval gate.
+- **Microsoft Agent Framework for Python** connects a Python coordinator and its planner, Fabric discovery, designer, validator, creator, and read-back subagents to the deployed Foundry model.
+- **Fabric Core MCP** provides live workspace/item discovery and generic item creation and definition operations.
 - **Azure CLI** supplies delegated tokens for local Foundry and Fabric development.
+
+The user starts with one ticket or request. The coordinator runs planning, read-only Fabric discovery, design, and validation automatically. It can ask the designer to correct issues and revalidate before showing one consolidated proposal. Only genuine user choices should return as clarification questions. The user reviews that proposal and approves it before the creator runs. The creator and read-back validator receive the complete live Fabric Core tool catalog; the discovery agent is instructed to use read-only tools. The creator also has a helper that polls Fabric long-running operations and retrieves their results, so dependent item creation can continue after asynchronous operations finish. Notebook definition payloads can be decoded for cell-level verification; the creator must supply approved notebook content and verify it before creating a dependent pipeline. For a simple Wait-to-Notebook pipeline, Python builds and Base64-encodes the Fabric definition, then decodes the saved definition for read-back checks.
+
+Ticket intake is separate from the workflow: the current UI is the intake path, and a future scheduled Azure DevOps integration can submit tickets marked Ready into the same coordinator and pause at the same approval gate.
 
 The app exposes the complete live Fabric Core MCP tool catalog without an application-level tool allow-list. This includes workspace, item, folder, permissions, capacity, and OneLake operations. Fabric Core exposes generic `create_item` and `update_item_definition` operations, and Fabric REST supports `DataPipeline` as an item type with a definition. The live MCP tool catalog and schemas remain authoritative.
 
@@ -32,7 +36,7 @@ Prerequisites: Python 3.11+, `uv`, a Microsoft Foundry project with a deployed m
    ```
 
    `uv run --no-sync` skips dependency installation; use it only after the environment already has the project dependencies.
-5. Paste a ticket or describe a Fabric task in the browser. All tools in the live Fabric Core MCP catalog are available to the agent. It asks for approval before destructive operations, access changes, or replacing existing item definitions.
+5. Paste a ticket or describe a Fabric task. The coordinator prepares the plan, checks relevant Fabric details, designs, and validates automatically. Review the consolidated proposal and select **Approve and create in Fabric** to authorize its listed operations. If the coordinator reports a genuine unresolved choice, answer that question and it will prepare an updated proposal.
 
 Never commit `.env` or put secrets in tickets or pipeline definitions. Use existing Fabric connections for data-source credentials.
 
@@ -66,4 +70,6 @@ For service principals and managed identities, a Fabric administrator must enabl
 - [Fabric Core MCP setup](https://learn.microsoft.com/en-us/rest/api/fabric/articles/mcp-servers/core-remote/get-started-core)
 - [Fabric Core MCP tool catalog](https://learn.microsoft.com/en-us/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server)
 - [Fabric Core item creation](https://learn.microsoft.com/en-us/rest/api/fabric/core/items/create-item)
+- [Fabric long-running operations](https://learn.microsoft.com/en-us/rest/api/fabric/articles/long-running-operation)
+- [Fabric notebook definition format](https://learn.microsoft.com/en-us/rest/api/fabric/articles/item-management/definitions/notebook-definition)
 - [DataPipeline definition format](https://learn.microsoft.com/en-us/rest/api/fabric/articles/item-management/definitions/datapipeline-definition)
