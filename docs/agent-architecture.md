@@ -62,7 +62,7 @@ Once intake is clear, planning and discovery run, then the designer and validato
 | **Pipeline designer** | After discovery | No MCP tools. Produces activity and notebook designs using the request and discovery results. |
 | **Pre-creation validator** | After each design; up to three design/revalidation rounds | No MCP tools. Checks IDs, dependencies, completeness, and blockers. Runtime checks are reported as follow-up. |
 | **Proposal coordinator** | After validation | No MCP tools. Combines agent results into the approval proposal and preserves validator status. |
-| **Creator** | Only after explicit approval | Fabric Core MCP plus Python helpers for notebook/pipeline definition encoding and long-running operation polling. Performs only approved operations. |
+| **Creator** | Only after explicit approval | Fabric Core MCP plus Python helpers for multi-cell notebook definitions, dynamic pipeline activity graphs, and long-running operation polling. Adds approved lakehouse binding metadata to notebooks and verifies it from read-back; stops and gives manual attach steps if Fabric doesn't retain the binding. Performs only approved operations. |
 | **Post-creation validator** | After creation | Fabric Core MCP. Reads items and definitions back; does not modify or run them. |
 | **Data Factory check agent** | When the user selects the sidebar check action | Data Factory MCP. Checks the live tool catalog and authentication status; does not modify Fabric. |
 | **Data Factory auth agent** | When the user selects the sidebar sign-in action | Data Factory MCP. Checks status and starts interactive authentication if needed. |

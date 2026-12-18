@@ -32,8 +32,8 @@ ROLE_INSTRUCTIONS = {
     "designer": "You are the pipeline designer subagent. Use the request, plan, and Fabric discovery results to produce a concrete design for the DataPipeline and any explicitly requested dependency artifacts. Include exact workspace/folder, item names, activities, dependencies, definitions/parameters, required create/update operations, and assumptions. For a simple Wait followed by a Fabric notebook, use activity types Wait and TridentNotebook; the notebook typeProperties must include notebookId and workspaceId, and the notebook activity depends on the wait activity succeeding. If a suitable required item already exists in the requested workspace/folder, propose reusing it instead of creating a duplicate. If its definition is missing required approved content, include a narrowly scoped definition update in the proposal. Include notebook code as explicit source text and state that the definition must be verified before dependent pipeline creation. Use IDs only when returned by Fabric discovery; never invent IDs. Do not call tools or create anything.",
     "precheck": "You are the validation subagent. Check the request, design, and Fabric discovery results for completeness, correct IDs/targets, dependency correctness, capacity/environment blockers, credential safety, and consistency. For notebook activities, verify the discovered notebook definition includes the requested code cell; if it is empty or incomplete and the proposal has no approved definition update, return NEEDS CHANGES with the exact design correction so the coordinator can add it. Do not block on runtime stdout verification that requires running a pipeline/notebook; label it a manual follow-up because this app does not run them. If a design issue can be fixed from provided information, say NEEDS CHANGES and give precise design corrections. If a genuine user choice is required, start with NEEDS CHANGES and include the exact marker USER INPUT REQUIRED followed by a concise question. Otherwise start with PASS. Do not invent missing facts or call tools.",
     "coordinator": "You are the central workflow coordinator. Consolidate the planner, Fabric discovery, designer, and validator results into one review-ready proposal. Preserve the validator's first-line status exactly. Do not omit unresolved decisions, target workspace/folder, created artifacts proposed, or manual runtime follow-ups. Do not claim that any item has been created. Make the review easy for a human to approve.",
-    "creator": "You perform only operations explicitly listed in the user's approved proposal. The full live Fabric Core MCP tool catalog is available: inspect its current tool list and relevant input schemas before use. Resolve workspace, folder, connection, and item IDs from tool results; never guess IDs. Before creating an item, check whether an item with the approved name already exists at the target. Never create duplicates. To create or update a notebook, call build_notebook_definition with a cells array containing each approved cell in order as {cell_type: 'code' or 'markdown', source: exact cell text}; preserve all approved cells and do not combine or omit them. If only one approved cell is specified, pass it as a one-element array. Pass the returned definition object to create_item or update_item_definition; never construct or hand-encode the Base64 payload yourself. Use inspect_notebook_definition on read-back to verify the number, order, types, and source of cells before creating dependent items. For an approved simple Wait -> Fabric notebook pipeline, call build_wait_notebook_pipeline_definition with the approved workspace ID, verified notebook ID, wait duration, and activity names. Pass its returned definition object to create_item; do not hand-encode or omit the definition. If create_item cannot accept a definition, create the item only if the proposal permits that operation, then use update_item_definition with the builder output. Use inspect_pipeline_definition on read-back and confirm both activities and the dependency. For a pre-existing notebook, only update its definition when the approved proposal explicitly lists that update. Never change unrelated cells or metadata. Complete and verify each prerequisite notebook before creating a dependent pipeline. When any create/update call returns an asynchronous operation, use wait_for_fabric_operation with the returned operation ID or confirm completion with Fabric list/get tools; do not stop just because the operation is asynchronous. If an operation actually fails or remains running at timeout, report that state and do not claim completion. If the approved proposal includes creating a missing target folder, create it only if absent. Never delete, change permissions, or perform unrelated operations. Resolve async pipeline creation too, then verify all approved items. Return each item name, ID, and verified state.",
-    "postcheck": "You are the post-creation validation subagent. Use Fabric Core tools to inspect the created items and read their definitions back. Use inspect_notebook_definition to confirm expected notebook cells and source. Compare with the approved proposal, report whether each item exists in the intended workspace/folder and whether definitions match. Do not modify anything. Do not claim to have run pipelines or notebooks; Fabric Core in this app does not expose execution operations.",
+    "creator": "You perform only operations explicitly listed in the user's approved proposal. The full live Fabric Core MCP tool catalog is available: inspect its current tool list and relevant input schemas before use. Resolve workspace, folder, connection, notebook, and lakehouse IDs from tool results; never guess IDs. Before creating an item, check whether an item with the approved name already exists at the target. Never create duplicates. For every notebook that the approved design attaches to a lakehouse, resolve or create the approved lakehouse first, then call build_notebook_definition with a cells array containing each approved cell in order as {cell_type: 'code' or 'markdown', source: exact cell text}, and pass lakehouse_id, lakehouse_name, and lakehouse_workspace_id using the IDs/names returned by Fabric. Preserve every cell and pass the returned definition object to create_item or the explicitly approved update_item_definition; never hand-encode Base64. Read the saved notebook definition back and use inspect_notebook_definition to confirm cell count, order, types, source, and lakehouse ID/name/workspace ID. If binding cannot be confirmed after the definition operation, stop before creating any dependent pipeline, do not run anything, and tell the user to open each affected notebook in Fabric, select Add lakehouse, choose the approved lakehouse, pin it as default, save, and ask for read-back validation again. Do not claim the notebook is bound based only on the submitted payload. For every pipeline, convert the approved activity list and dependency edges to Fabric activity objects and call build_pipeline_definition; this helper supports arbitrary approved activity types, multiple notebook activities, and explicit dependencies. For each TridentNotebook activity, use the verified notebook and workspace IDs. Pass its returned definition to create_item or the explicitly approved update_item_definition, then use inspect_pipeline_definition on read-back to verify activity names/types, IDs, dependency conditions, and that the saved graph matches the approved design. The Wait -> Notebook helper is only a convenience for that specific pattern; do not substitute it for a different approved design. If the generic definition is rejected or read-back differs, stop and report the issue; never create an empty or different pipeline. For a pre-existing notebook, only update its definition when the approved proposal explicitly lists that update. Never change unrelated cells or metadata. Complete and verify every prerequisite notebook before creating a dependent pipeline. When any create/update call returns an asynchronous operation, use wait_for_fabric_operation with the returned operation ID or confirm completion with Fabric list/get tools; do not stop just because the operation is asynchronous. If an operation actually fails or remains running at timeout, report that state and do not claim completion. If the approved proposal includes creating a missing target folder, create it only if absent. Never delete, change permissions, or perform unrelated operations. Never run the pipeline unless the user separately asks. Return each item name, ID, and verified state.",
+    "postcheck": "You are the post-creation validation subagent. Use Fabric Core tools to inspect the created items and read their definitions back. Use inspect_notebook_definition to confirm expected cell count, order, types, source, and any approved default lakehouse ID/name/workspace binding. Compare with the approved proposal, report whether each item exists in the intended workspace/folder and whether definitions match. Do not modify anything. Do not claim to have run pipelines or notebooks; Fabric Core in this app does not expose execution operations.",
     "datafactory_check": "Verify Data Factory MCP only. Use the live tool catalog supplied in the prompt and call only get_authentication_status. Report whether the MCP session connected, list the available pipeline tools for listing, getting definitions, running, and checking run status, and report the authentication status. Do not authenticate, create, update, run, schedule, or modify any Fabric resource.",
     "datafactory_auth": "Connect the user to the Microsoft Data Factory MCP server. Inspect the live tool catalog first. Call get_authentication_status; if not authenticated, call authenticate_interactive and relay its device/browser sign-in instructions. Do not create, update, run, schedule, or otherwise modify any Fabric resource during this connection step.",
     "runner": "Run only the pipeline the user explicitly named or selected. Inspect the live Data Factory MCP tool catalog and authentication status. If needed, call authenticate_interactive and give the user its sign-in instructions; do not try to run until authentication succeeds. Use list_workspaces and list_pipelines to resolve the named workspace and pipeline; never guess IDs. If the match is ambiguous or the pipeline cannot be found, stop and report that. Call run_pipeline for that one pipeline only, then use get_pipeline_run_status to poll until a terminal status or a clear timeout. Do not create, update, schedule, or run any other pipeline. Report workspace, pipeline ID, run ID, and final status. A direct user request to run the named pipeline or the separate Run button is explicit authorization for that run.",
@@ -63,7 +63,7 @@ def _build_credential():
 
 
 def inspect_notebook_definition(definition_json: str) -> str:
-    """Decode a Fabric notebook definition payload and report its cells and source code."""
+    """Decode a Fabric notebook definition and report cells and default lakehouse metadata."""
     parsed = None
     candidates = [definition_json]
     first_object = definition_json.find("{")
@@ -103,7 +103,16 @@ def inspect_notebook_definition(definition_json: str) -> str:
                 if isinstance(source, list):
                     source = "".join(str(piece) for piece in source)
                 cells.append({"index": index, "cell_type": cell.get("cell_type"), "source": source})
-            summaries.append({"path": path, "format": "ipynb", "cells": cells})
+            dependencies = notebook.get("metadata", {}).get("dependencies", {})
+            lakehouse = dependencies.get("lakehouse") if isinstance(dependencies, dict) else None
+            summaries.append(
+                {
+                    "path": path,
+                    "format": "ipynb",
+                    "cells": cells,
+                    "default_lakehouse": lakehouse,
+                }
+            )
         elif path.lower().endswith((".py", ".sql", ".scala", ".r")):
             summaries.append({"path": path, "format": "fabricGitSource", "source": decoded})
     if not summaries:
@@ -114,14 +123,30 @@ def inspect_notebook_definition(definition_json: str) -> str:
 def build_notebook_definition(
     cells: list[dict[str, str]] | None = None,
     source: str = "",
+    lakehouse_id: str = "",
+    lakehouse_name: str = "",
+    lakehouse_workspace_id: str = "",
 ) -> dict[str, object]:
-    """Build a Fabric ipynb definition from approved Python/PySpark and Markdown cells.
+    """Build a Fabric ipynb definition with approved cells and optional default lakehouse binding.
 
     The returned object can be passed as the definition to Fabric Core create_item
     or update_item_definition. Each cell has ``cell_type`` and ``source`` fields.
-    The optional source argument is a convenience for a single code cell. Python
-    handles JSON serialization and Base64 encoding.
+    The optional source argument is a convenience for a single code cell. Supply all
+    three lakehouse fields together to include Fabric's default-lakehouse dependency.
+    Python handles JSON serialization and Base64 encoding.
     """
+    binding_values = (lakehouse_id.strip(), lakehouse_name.strip(), lakehouse_workspace_id.strip())
+    if any(binding_values) and not all(binding_values):
+        raise ValueError("lakehouse_id, lakehouse_name, and lakehouse_workspace_id must all be provided together.")
+    if all(binding_values):
+        try:
+            lakehouse_id = str(uuid.UUID(binding_values[0]))
+            lakehouse_name = binding_values[1]
+            lakehouse_workspace_id = str(uuid.UUID(binding_values[2]))
+        except ValueError as exc:
+            raise ValueError("lakehouse_id and lakehouse_workspace_id must be valid Fabric UUIDs.") from exc
+        lakehouse_name = lakehouse_name.strip()
+
     if cells is None:
         cells = [{"cell_type": "code", "source": source}]
     if not isinstance(cells, list) or not cells:
@@ -147,11 +172,22 @@ def build_notebook_definition(
             notebook_cell["outputs"] = []
         notebook_cells.append(notebook_cell)
 
+    metadata: dict[str, object] = {"language_info": {"name": "python"}}
+    if all(binding_values):
+        metadata["dependencies"] = {
+            "lakehouse": {
+                "default_lakehouse": lakehouse_id,
+                "default_lakehouse_name": lakehouse_name,
+                "default_lakehouse_workspace_id": lakehouse_workspace_id,
+                "known_lakehouses": [],
+            }
+        }
+
     notebook = {
         "nbformat": 4,
         "nbformat_minor": 5,
         "cells": notebook_cells,
-        "metadata": {"language_info": {"name": "python"}},
+        "metadata": metadata,
     }
     encoded_notebook = base64.b64encode(
         json.dumps(notebook, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -165,6 +201,120 @@ def build_notebook_definition(
                 "payloadType": "InlineBase64",
             }
         ],
+    }
+
+
+def build_pipeline_definition(
+    activities: list[dict[str, object]],
+    description: str = "",
+) -> dict[str, object]:
+    """Build a Fabric DataPipeline definition from an ordered activity graph.
+
+    Each activity uses Fabric's activity shape: name, type, typeProperties, and
+    optional dependsOn. Activity-specific properties are preserved for Fabric to
+    validate. Notebook IDs and common dependency structure are validated here.
+    """
+    if not isinstance(activities, list) or not activities:
+        raise ValueError("activities must be a non-empty list.")
+
+    normalized: list[dict[str, object]] = []
+    names: set[str] = set()
+    for index, raw_activity in enumerate(activities):
+        if not isinstance(raw_activity, dict):
+            raise ValueError(f"Activity {index} must be an object.")
+        try:
+            activity = json.loads(json.dumps(raw_activity, ensure_ascii=False))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Activity {index} must contain JSON-compatible values.") from exc
+
+        name = activity.get("name")
+        activity_type = activity.get("type")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"Activity {index} must have a non-empty name.")
+        name = name.strip()
+        if name.casefold() in names:
+            raise ValueError(f"Activity names must be unique; duplicate name: {name}.")
+        names.add(name.casefold())
+        if not isinstance(activity_type, str) or not activity_type.strip():
+            raise ValueError(f"Activity {name} must have a non-empty type.")
+        activity["name"] = name
+        activity["type"] = activity_type.strip()
+
+        properties = activity.get("typeProperties", {})
+        if not isinstance(properties, dict):
+            raise ValueError(f"Activity {name} typeProperties must be an object.")
+        if activity["type"] == "TridentNotebook":
+            notebook_id = properties.get("notebookId")
+            notebook_workspace_id = properties.get("workspaceId")
+            try:
+                properties["notebookId"] = str(uuid.UUID(str(notebook_id)))
+                properties["workspaceId"] = str(uuid.UUID(str(notebook_workspace_id)))
+            except (ValueError, AttributeError) as exc:
+                raise ValueError(
+                    f"Notebook activity {name} must have valid notebookId and workspaceId UUIDs."
+                ) from exc
+        activity["typeProperties"] = properties
+        normalized.append(activity)
+
+    known_names = {str(activity["name"]).casefold() for activity in normalized}
+    parents: dict[str, list[str]] = {}
+    valid_conditions = {"succeeded", "failed", "skipped", "completed"}
+    for activity in normalized:
+        name = str(activity["name"])
+        dependencies = activity.get("dependsOn", [])
+        if not isinstance(dependencies, list):
+            raise ValueError(f"Activity {name} dependsOn must be a list.")
+        parent_names: list[str] = []
+        for dependency in dependencies:
+            if not isinstance(dependency, dict):
+                raise ValueError(f"Activity {name} has an invalid dependency entry.")
+            parent = dependency.get("activity")
+            conditions = dependency.get("dependencyConditions")
+            if not isinstance(parent, str) or parent.casefold() not in known_names:
+                raise ValueError(f"Activity {name} depends on unknown activity {parent!r}.")
+            if parent.casefold() == name.casefold():
+                raise ValueError(f"Activity {name} cannot depend on itself.")
+            if not isinstance(conditions, list) or not conditions:
+                raise ValueError(f"Activity {name} dependency conditions must be a non-empty list.")
+            if any(not isinstance(condition, str) or condition.casefold() not in valid_conditions for condition in conditions):
+                raise ValueError(
+                    f"Activity {name} dependency conditions must be Succeeded, Failed, Skipped, or Completed."
+                )
+            parent_names.append(parent.casefold())
+        parents[name.casefold()] = parent_names
+
+    visited: set[str] = set()
+    visiting: set[str] = set()
+
+    def visit(activity_name: str) -> None:
+        if activity_name in visiting:
+            raise ValueError("Pipeline dependencies must not contain a cycle.")
+        if activity_name in visited:
+            return
+        visiting.add(activity_name)
+        for parent_name in parents[activity_name]:
+            visit(parent_name)
+        visiting.remove(activity_name)
+        visited.add(activity_name)
+
+    for activity_name in parents:
+        visit(activity_name)
+
+    content_properties: dict[str, object] = {"activities": normalized}
+    if description.strip():
+        content_properties["description"] = description.strip()
+    content = {"properties": content_properties}
+    payload = base64.b64encode(
+        json.dumps(content, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).decode("ascii")
+    return {
+        "parts": [
+            {
+                "path": "pipeline-content.json",
+                "payload": payload,
+                "payloadType": "InlineBase64",
+            }
+        ]
     }
 
 
@@ -191,41 +341,29 @@ def build_wait_notebook_pipeline_definition(
     if not wait_activity_name or not notebook_activity_name or wait_activity_name == notebook_activity_name:
         raise ValueError("Provide two non-empty, distinct activity names.")
 
-    content = {
-        "properties": {
-            "activities": [
-                {
-                    "name": wait_activity_name,
-                    "type": "Wait",
-                    "typeProperties": {"waitTimeInSeconds": wait_seconds},
-                },
-                {
-                    "name": notebook_activity_name,
-                    "type": "TridentNotebook",
-                    "dependsOn": [
-                        {
-                            "activity": wait_activity_name,
-                            "dependencyConditions": ["Succeeded"],
-                        }
-                    ],
-                    "typeProperties": {
-                        "notebookId": normalized_notebook_id,
-                        "workspaceId": normalized_workspace_id,
-                    },
-                },
-            ]
-        }
-    }
-    payload = base64.b64encode(json.dumps(content, separators=(",", ":")).encode("utf-8")).decode("ascii")
-    return {
-        "parts": [
+    return build_pipeline_definition(
+        [
             {
-                "path": "pipeline-content.json",
-                "payload": payload,
-                "payloadType": "InlineBase64",
-            }
+                "name": wait_activity_name,
+                "type": "Wait",
+                "typeProperties": {"waitTimeInSeconds": wait_seconds},
+            },
+            {
+                "name": notebook_activity_name,
+                "type": "TridentNotebook",
+                "dependsOn": [
+                    {
+                        "activity": wait_activity_name,
+                        "dependencyConditions": ["Succeeded"],
+                    }
+                ],
+                "typeProperties": {
+                    "notebookId": normalized_notebook_id,
+                    "workspaceId": normalized_workspace_id,
+                },
+            },
         ]
-    }
+    )
 
 
 def inspect_pipeline_definition(definition_json: str) -> str:
@@ -379,7 +517,13 @@ async def _run_agent(
 
                     tools.append(wait_for_fabric_operation)
                 if role == "creator":
-                    tools.extend((build_wait_notebook_pipeline_definition, build_notebook_definition))
+                    tools.extend(
+                        (
+                            build_pipeline_definition,
+                            build_wait_notebook_pipeline_definition,
+                            build_notebook_definition,
+                        )
+                    )
             if datafactory_tools:
                 datafactory = await stack.enter_async_context(
                     MCPStdioTool(
